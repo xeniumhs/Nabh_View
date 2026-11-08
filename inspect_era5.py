@@ -1,22 +1,53 @@
-import xarray as xr
 
+import xarray as xr
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Load ERA5 dataset
 ds = xr.open_dataset("era5_test.nc")
 
-print("\n--- Dataset Information ---")
-print(ds)
+# Extract temperature
+temperature = ds["t"]
 
-print("\n--- Variables ---")
-print(ds.data_vars)
+# Convert Kelvin to Celsius
+temperature_c = temperature - 273.15
 
-print("\n--- Coordinates ---")
-print(ds.coords)
+# Missing value analysis
+total = temperature.size
+missing = int(temperature.isnull().sum().values)
+valid = total - missing
 
-print("\n--- Temperature Data ---")
-print(ds["t"])
+print("========== DATA QUALITY ==========")
+print(f"Total grid points: {total}")
+print(f"Valid grid points: {valid}")
+print(f"Missing grid points: {missing}")
+print(f"Missing percentage: {missing / total * 100:.2f}%")
 
-print("\n--- Statistics ---")
-print("Minimum:", float(ds["t"].min()))
-print("Maximum:", float(ds["t"].max()))
-print("Mean:", float(ds["t"].mean()))
+print("\n========== TEMPERATURE ==========")
+print(f"Minimum: {float(temperature_c.min()):.2f} °C")
+print(f"Maximum: {float(temperature_c.max()):.2f} °C")
+print(f"Mean: {float(temperature_c.mean()):.2f} °C")
+
+# Select the single timestamp and pressure level
+temperature_map = temperature_c.isel(
+    valid_time=0,
+    pressure_level=0
+)
+
+# Plot
+plt.figure(figsize=(11, 7))
+
+temperature_map.plot(
+    cmap="coolwarm",
+    cbar_kwargs={"label": "Temperature (°C)"}
+)
+
+plt.title("ERA5 Temperature at 850 hPa")
+plt.xlabel("Longitude")
+plt.ylabel("Latitude")
+plt.tight_layout()
+
+plt.savefig("era5_temperature.png", dpi=200)
+plt.show()
 
 ds.close()

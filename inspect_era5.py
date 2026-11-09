@@ -3,160 +3,196 @@ import xarray as xr
 import numpy as np
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
-import cartopy.feature as cfeature
-from cartopy.io import shapereader
+import geopandas as gpd
+from pathlib import Path
 
 # ==========================================
-# 1. LOAD ERA5 DATA
+# 1. PROJECT PATHS
 # ==========================================
 
-ds = xr.open_dataset("era5_test.nc")
+BASE_DIR = Path(__file__).resolve().parent
 
-temperature = ds["t"].isel(
-    valid_time=0,
-    pressure_level=0
-)
+DATA_FILE = BASE_DIR / "era5_test.nc"
 
-# Kelvin to Celsius
-temperature_c = temperature - 273.15
+BOUNDARY_PATH = BASE_DIR / "data" / "boundaries" / "nepal"
 
-lat = ds["latitude"].values
-lon = ds["longitude"].values
-values = temperature_c.values
+OUTPUT_FILE = BASE_DIR / "era5_temperature_map.png"
 
-print("Temperature range:")
-print(f"Minimum: {np.nanmin(values):.2f} °C")
-print(f"Maximum: {np.nanmax(values):.2f} °C")
-print(f"Mean: {np.nanmean(values):.2f} °C")
 
 # ==========================================
-# 2. CREATE GEOGRAPHICAL MAP
+# 2. LOAD ERA5 DATA
 # ==========================================
 
-projection = ccrs.PlateCarree()
+ds = xr.open_dataset(DATA_FILE)
 
-fig = plt.figure(figsize=(13, 9))
+try:
+    temperature = ds["t"].isel(
+        valid_time=0,
+        pressure_level=0
+    ).squeeze()
 
-ax = plt.axes(projection=projection)
+    # Kelvin to Celsius
+    temperature_c = temperature - 273.15
 
-# Match the map to our downloaded region
-ax.set_extent([78, 95, 20, 33], crs=projection)
+    lat = temperature.latitude.values
+    lon = temperature.longitude.values
+    values = temperature_c.values
 
-# ==========================================
-# 3. ADD TEMPERATURE LAYER
-# ==========================================
+    print("Temperature range:")
+    print(f"Minimum: {np.nanmin(values):.2f} °C")
+    print(f"Maximum: {np.nanmax(values):.2f} °C")
+    print(f"Mean: {np.nanmean(values):.2f} °C")
 
-mesh = ax.pcolormesh(
-    lon,
-    lat,
-    values,
-    transform=projection,
-    cmap="coolwarm",
-    shading="auto"
-)
 
-colorbar = plt.colorbar(
-    mesh,
-    ax=ax,
-    orientation="vertical",
-    shrink=0.75,
-    pad=0.04
-)
+    # ==========================================
+    # 3. LOAD NEPAL BOUNDARIES
+    # ==========================================
 
-colorbar.set_label("Temperature (°C)", fontsize=11)
+    national = gpd.read_file(
+        BOUNDARY_PATH / "national" / "hermes_NPL_new_wgs_0.shp"
+    ).to_crs("EPSG:4326")
 
-# ==========================================
-# 4. ADD GEOGRAPHICAL FEATURES
-# ==========================================
+    provinces = gpd.read_file(
+        BOUNDARY_PATH / "provincial" / "hermes_NPL_new_wgs_1.shp"
+    ).to_crs("EPSG:4326")
 
-ax.add_feature(
-    cfeature.COASTLINE.with_scale("50m"),
-    linewidth=0.8
-)
+    districts = gpd.read_file(
+        BOUNDARY_PATH / "district" / "hermes_NPL_new_wgs_2.shp"
+    ).to_crs("EPSG:4326")
 
-ax.add_feature(
-    cfeature.BORDERS.with_scale("50m"),
-    linewidth=0.7,
-    linestyle="--"
-)
+    local_units = gpd.read_file(
+        BOUNDARY_PATH / "local" / "hermes_NPL_new_wgs_3.shp"
+    ).to_crs("EPSG:4326")
 
-ax.add_feature(
-    cfeature.LAKES.with_scale("50m"),
-    alpha=0.4
-)
+    print("\nBoundary data loaded:")
+    print(f"National features: {len(national)}")
+    print(f"Provinces: {len(provinces)}")
+    print(f"Districts: {len(districts)}")
+    print(f"Local polygons: {len(local_units)}")
 
-# ==========================================
-# 5. HIGHLIGHT NEPAL
-# ==========================================
 
-shapefile = shapereader.natural_earth(
-    resolution="50m",
-    category="cultural",
-    name="admin_0_countries"
-)
+    # ==========================================
+    # 4. CREATE GEOGRAPHICAL MAP
+    # ==========================================
 
-reader = shapereader.Reader(shapefile)
+    projection = ccrs.PlateCarree()
 
-for record in reader.records():
+    fig = plt.figure(figsize=(14, 10))
 
-    if record.attributes.get("ADMIN") == "Nepal":
+    ax = plt.axes(projection=projection)
 
-        ax.add_geometries(
-            [record.geometry],
-            crs=projection,
-            facecolor="none",
-            edgecolor="black",
-            linewidth=2.0,
-            zorder=5
-        )
+    # Regional study area
+    ax.set_extent(
+        [78, 95, 20, 33],
+        crs=projection
+    )
 
-        break
+    # ERA5 temperature layer
+    mesh = ax.pcolormesh(
+        lon,
+        lat,
+        values,
+        transform=projection,
+        cmap="coolwarm",
+        shading="auto",
+        zorder=1
+    )
 
-# ==========================================
-# 6. LATITUDE / LONGITUDE GRID
-# ==========================================
+    # Color scale
+    cbar = plt.colorbar(
+        mesh,
+        ax=ax,
+        shrink=0.75,
+        pad=0.03
+    )
 
-gridlines = ax.gridlines(
-    crs=projection,
-    draw_labels=True,
-    linewidth=0.5,
-    color="gray",
-    alpha=0.6,
-    linestyle=":"
-)
+    cbar.set_label("Temperature (°C)")
 
-gridlines.top_labels = False
-gridlines.right_labels = False
 
-# ==========================================
-# 7. TITLE AND SOURCE
-# ==========================================
+    # ==========================================
+    # 5. ADD ADMINISTRATIVE BOUNDARIES
+    # ==========================================
 
-timestamp = str(ds["valid_time"].values[0])
+    # District boundaries
+    ax.add_geometries(
+        list(districts.geometry),
+        crs=projection,
+        facecolor="none",
+        edgecolor="#777777",
+        linewidth=0.35,
+        zorder=4
+    )
 
-ax.set_title(
-    "NABH VIEW | ERA5 Atmospheric Temperature",
-    fontsize=15,
-    fontweight="bold",
-    pad=20
-)
+    # Provincial boundaries
+    ax.add_geometries(
+        list(provinces.geometry),
+        crs=projection,
+        facecolor="none",
+        edgecolor="black",
+        linewidth=1.0,
+        zorder=5
+    )
 
-plt.figtext(
-    0.5,
-    0.035,
-    f"850 hPa | {timestamp} | Source: Copernicus ERA5",
-    ha="center",
-    fontsize=9
-)
+    # National boundary
+    ax.add_geometries(
+        list(national.geometry),
+        crs=projection,
+        facecolor="none",
+        edgecolor="black",
+        linewidth=1.8,
+        zorder=6
+    )
 
-plt.tight_layout()
 
-plt.savefig(
-    "era5_temperature_map.png",
-    dpi=300,
-    bbox_inches="tight"
-)
+    # ==========================================
+    # 6. LATITUDE / LONGITUDE GRID
+    # ==========================================
 
-plt.show()
+    gridlines = ax.gridlines(
+        crs=projection,
+        draw_labels=True,
+        linewidth=0.5,
+        color="gray",
+        alpha=0.5,
+        linestyle=":"
+    )
 
-ds.close()
+    gridlines.top_labels = False
+    gridlines.right_labels = False
+
+
+    # ==========================================
+    # 7. TITLE AND SOURCE
+    # ==========================================
+
+    timestamp = str(ds.valid_time.values[0])
+
+    ax.set_title(
+        "NABH VIEW | ERA5 Atmospheric Temperature",
+        fontsize=16,
+        fontweight="bold",
+        pad=20
+    )
+
+    plt.figtext(
+        0.5,
+        0.035,
+        f"850 hPa | {timestamp} | Source: Copernicus ERA5",
+        ha="center",
+        fontsize=9
+    )
+
+    plt.tight_layout()
+
+    plt.savefig(
+        OUTPUT_FILE,
+        dpi=300,
+        bbox_inches="tight"
+    )
+
+    print(f"\nMap saved to: {OUTPUT_FILE}")
+
+    plt.show()
+
+finally:
+    ds.close()

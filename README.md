@@ -43,21 +43,45 @@ The scripts can also generate local data files such as:
 
 The `.gitignore` excludes scientific datasets and large NetCDF/GRIB files.
 
-## Repository layout
+## Project structure
 
 ```text
 NabhView/
-|-- calculate_ivt.py          Calculate IVT and create a map
-|-- download_ivt_data.py      Download IVT input datasets
-|-- inspect_era5.py           Inspect ERA5 temperature data and produce a map
-|-- inspect_boundaries.py     Inspect Nepal boundary geometries
-|-- inspect_ivt_data.py       Inspect downloaded IVT input datasets
-|-- validate_ivt.py           Validate IVT output and regional statistics
-|-- test_cds.py               Test CDS API client initialization
-|-- test_era5.py              Download ERA5 temperature test data
-|-- requirements.txt          Python dependencies
-|-- data/boundaries/Nepal/    National, provincial, district, and local shapefiles
-|-- era5_*.png               Generated example visualizations
+|-- app.py                    Streamlit entry point and page navigation
+|-- pages/                    Additional Streamlit pages
+|-- src/
+|   |-- config.py             Project paths and application constants
+|   |-- data_loader.py        NetCDF loading and timestamp selection
+|   |-- geographic_analysis.py Boundary loading and Nepal grid mask
+|   |-- dashboard.py          Main dashboard UI and page composition
+|   |-- ivt_analysis.py       Geographic selection and grid inspection
+|   |-- statistics.py         Reusable NaN-aware summaries
+|   |-- visualization.py      IVT map generation
+|-- tests/                    Automated tests for reusable logic
+|-- scripts/                  Intended home for maintained CLI workflows
+|-- data/
+|   |-- raw/                  Downloaded source datasets (not committed)
+|   |-- processed/            Processed NetCDF datasets (not committed)
+|   |-- boundaries/Nepal/     Administrative boundary shapefiles
+|-- test/                     Existing prototype scripts and local sample data
+|-- requirements.txt
+|-- README.md
+```
+
+The application code is separated by responsibility: the UI composes the
+modules in `src/`, while data access, geographic operations, statistics, and
+rendering remain independently maintainable. The existing prototype files
+under `test/` are retained in place; they are not yet a maintained
+command-line workflow.
+
+The preferred processed-data location is `data/processed/era5_ivt.nc`. For
+backward compatibility, the application also checks the previous root and
+`test/` locations. To use a dataset elsewhere, set `NABH_IVT_DATA` before
+starting Streamlit:
+
+```powershell
+$env:NABH_IVT_DATA = "D:\path\to\era5_ivt.nc"
+streamlit run app.py
 ```
 
 ## Requirements
@@ -82,66 +106,33 @@ Configure the CDS API client using its standard credentials file before running 
 %USERPROFILE%\.cdsapirc
 ```
 
-`test_cds.py` can verify that the client initializes correctly.
+The historical CDS connectivity check is retained at `test\test_cds.py`.
 
 ## Usage
 
-### 1. Download a temperature test dataset
+### Launch the Streamlit application
 
 ```powershell
-python test_era5.py
+.\venv\Scripts\Activate.ps1
+streamlit run app.py
 ```
 
-This downloads `era5_test.nc` for the 850 hPa temperature level.
+Open the local URL printed by Streamlit. The Phase 1 application provides a
+regional and Nepal-focused IVT map, directional vectors, administrative
+boundaries, location inspection, dynamic statistics, and a methodology page.
 
-Create a temperature map:
+The original download, calculation, and inspection scripts currently reside
+under `test/` alongside local data snapshots. They are retained as prototypes,
+not presented as supported commands: their paths need updating before they
+can become the maintained workflow under `scripts/`. The Streamlit application
+is the current supported entry point.
 
-```powershell
-python inspect_era5.py
-```
+## Tests
 
-The output is written to `era5_temperature_map.png`.
-
-### 2. Download IVT input data
-
-```powershell
-python download_ivt_data.py
-```
-
-This downloads:
-
-- `era5_pressure_ivt.nc`
-- `era5_surface_ivt.nc`
-
-Inspect the downloaded variables:
+Run the focused automated tests with Python's standard-library test runner:
 
 ```powershell
-python inspect_ivt_data.py
-```
-
-### 3. Calculate IVT
-
-```powershell
-python calculate_ivt.py
-```
-
-This creates:
-
-- `era5_ivt.nc`
-- `era5_ivt_map.png`
-
-### 4. Validate the IVT results
-
-```powershell
-python validate_ivt.py
-```
-
-The validation script reports grid coverage, IVT magnitude statistics, pressure-level coverage, maximum-IVT location, and Nepal-specific statistics.
-
-### 5. Inspect boundary data
-
-```powershell
-python inspect_boundaries.py
+python -m unittest discover -s tests
 ```
 
 ## IVT method
@@ -169,8 +160,9 @@ The implementation:
 NABH View is in active prototype development. The next likely improvements include:
 
 - A configurable date range and bounding box
-- A single command-line entry point
-- Reusable processing modules and a test suite
+- Move prototype processing scripts from `test/` into `scripts/` and make them
+  call reusable functions from `src/`
+- Add focused tests for the IVT calculation and validation workflow
 - Automated environment setup and dependency management
 - Improved handling of missing, below-ground, and boundary-adjacent data
 - Interactive or web-based visualization
